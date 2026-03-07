@@ -8,25 +8,19 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.generics import ListAPIView
 from django.db.models import Q
 
-from .models import Post, Like, Favorite, RecentlyViewed
+from .models import Post, Like, Favorite, RecentlyViewed,Comment
 from .serializers import (PostSerializer,PostListSerializer,LikeSerializer,FavoriteSerializer,RecentlyViewedSerializer,CommentSerializer)
 
 
-# 1. POSTLAR RO'YXATI VA YARATISH
-# ============================================================
 class PostListCreateView(APIView):
 
     def get_permissions(self):
-        """
-        GET — hamma ko'ra oladi (AllowAny)
-        POST — faqat login bo'lgan (IsAuthenticated)
-        """
+
         if self.request.method == 'GET':
             return [AllowAny()]
         return [IsAuthenticated()]
 
     def get(self, request):
-        # Faqat o'chirilmagan postlarni olamiz
         posts = Post.objects.filter(is_deleted=False)
         search = request.query_params.get('search')
 
@@ -52,13 +46,9 @@ class PostListCreateView(APIView):
         }, status=status.HTTP_200_OK)
 
     def post(self, request):
-        serializer = PostSerializer(
-            data=request.data,
-            context={'request': request}
-        )
+        serializer = PostSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         serializer.save()
-
         return Response({
             'status': status.HTTP_201_CREATED,
             'message': "Post muvaffaqiyatli yaratildi!",
@@ -66,9 +56,6 @@ class PostListCreateView(APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-# ============================================================
-# 2. BITTA POST — KO'RISH, TAHRIRLASH, O'CHIRISH
-# ============================================================
 class PostDetailView(APIView):
 
     def get_permissions(self):
@@ -77,10 +64,7 @@ class PostDetailView(APIView):
         return [IsAuthenticated()]
 
     def get_object(self, pk):
-        """
-        Postni bazadan olamiz.
-        O'chirilgan bo'lsa — 404 qaytaramiz.
-        """
+
         try:
             return Post.objects.get(pk=pk, is_deleted=False)
         except Post.DoesNotExist:
@@ -95,24 +79,18 @@ class PostDetailView(APIView):
                 'message': "Post topilmadi!"
             }, status=status.HTTP_404_NOT_FOUND)
 
-        # ✅ VIEW COUNT — har ko'rganda +1
         post.view_count += 1
         post.save()
 
-        # ✅ RECENTLY VIEWED — login bo'lgan bo'lsa saqlaymiz
         if request.user.is_authenticated:
             viewed, created = RecentlyViewed.objects.get_or_create(user=request.user,post=post)
             if not created:
-                # Avval ko'rgan — viewed_at yangilanadi
                 viewed.save()
 
-            # Maksimal 10 ta saqlash
-            # Eng eskisini o'chiramiz
             recently_viewed = RecentlyViewed.objects.filter(
                 user=request.user
             )
             if recently_viewed.count() > 10:
-                # Eng eski yozuvni o'chiramiz
                 recently_viewed.order_by('viewed_at').first().delete()
 
         serializer = PostSerializer(post, context={'request': request})
@@ -131,7 +109,6 @@ class PostDetailView(APIView):
                 'message': "Post topilmadi!"
             }, status=status.HTTP_404_NOT_FOUND)
 
-        # Faqat egasi tahrirlashi mumkin
         if post.author != request.user:
             return Response({
                 'status': status.HTTP_403_FORBIDDEN,
@@ -157,14 +134,12 @@ class PostDetailView(APIView):
                 'message': "Post topilmadi!"
             }, status=status.HTTP_404_NOT_FOUND)
 
-        # Faqat egasi o'chira oladi
         if post.author != request.user:
             return Response({
                 'status': status.HTTP_403_FORBIDDEN,
                 'message': "Siz faqat o'z postingizni o'chirishingiz mumkin!"
             }, status=status.HTTP_403_FORBIDDEN)
 
-        # ✅ SOFT DELETE — bazadan o'chirmaydi!
         post.is_deleted = True
         post.save()
 
@@ -172,7 +147,6 @@ class PostDetailView(APIView):
             'status': status.HTTP_200_OK,
             'message': "Post o'chirildi!"
         }, status=status.HTTP_200_OK)
-
 
 
 
@@ -187,14 +161,10 @@ class LikeView(APIView):
                 'message': "Post topilmadi!"
             }, status=status.HTTP_404_NOT_FOUND)
 
-        # post ni request.data ga qo'shamiz
         data = request.data.copy()
-        data['post'] = pk  # ← URL dan olingan pk ni qo'shamiz
+        data['post'] = pk
 
-        serializer = LikeSerializer(
-            data=data,
-            context={'request': request}
-        )
+        serializer = LikeSerializer( data=data,context={'request': request})
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
@@ -211,7 +181,6 @@ class FavoriteView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        # pk shart emas — o'zining hammasini ko'radi
         favorites = Favorite.objects.filter(user=request.user)
         serializer = FavoriteSerializer(favorites, many=True)
         return Response({
@@ -225,22 +194,19 @@ class FavoriteView(APIView):
         except Post.DoesNotExist:
             return Response({
                 'status': status.HTTP_404_NOT_FOUND,
-                'message': "Post topilmadi!"
+                'message': "Post topilmadi"
             }, status=status.HTTP_404_NOT_FOUND)
 
-        favorite, created = Favorite.objects.get_or_create(
-            user=request.user,
-            post=post
-        )
+        favorite, created = Favorite.objects.get_or_create(user=request.user,post=post)
         if not created:
             return Response({
                 'status': status.HTTP_400_BAD_REQUEST,
-                'message': "Bu post allaqachon sevimlilaringizda!"
+                'message': "Bu post allaqachon sevimlilaringizda"
             }, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({
             'status': status.HTTP_201_CREATED,
-            'message': "Sevimlilariga qo'shildi!"
+            'message': "Sevimlilariga qo'shildi"
         }, status=status.HTTP_201_CREATED)
 
     def delete(self, request, pk):
@@ -249,12 +215,12 @@ class FavoriteView(APIView):
             favorite.delete()
             return Response({
                 'status': status.HTTP_200_OK,
-                'message': "Sevimlilardan olib tashlandi!"
+                'message': "Sevimlilardan olib tashlandi"
             })
         except Favorite.DoesNotExist:
             return Response({
                 'status': status.HTTP_404_NOT_FOUND,
-                'message': "Bu post sevimlilaringizda yo'q!"
+                'message': "Bu post sevimlilaringizda yo'q"
             }, status=status.HTTP_404_NOT_FOUND)
 
 
@@ -273,15 +239,6 @@ class RecentlyViewedView(APIView):
 
 
 
-from .models import Post, Like, Favorite, RecentlyViewed, Comment
-from .serializers import (
-    PostSerializer,
-    PostListSerializer,
-    LikeSerializer,
-    FavoriteSerializer,
-    RecentlyViewedSerializer,
-    CommentSerializer
-)
 
 
 class CommentView(APIView):
@@ -293,8 +250,6 @@ class CommentView(APIView):
         return [IsAuthenticated()]
 
     def get(self, request, pk):
-        # pk — post id
-        # Shu postning barcha kommentlarini olamiz
         comments = Comment.objects.filter(post_id=pk)
         serializer = CommentSerializer(comments, many=True)
 
@@ -305,8 +260,6 @@ class CommentView(APIView):
         }, status=status.HTTP_200_OK)
 
     def post(self, request, pk):
-        # pk — post id
-        # Post mavjudmi tekshiramiz
         try:
             post = Post.objects.get(pk=pk, is_deleted=False)
         except Post.DoesNotExist:
@@ -315,14 +268,10 @@ class CommentView(APIView):
                 'message': "Post topilmadi!"
             }, status=status.HTTP_404_NOT_FOUND)
 
-        # request.data ga post id qo'shamiz
         data = request.data.copy()
         data['post'] = pk
 
-        serializer = CommentSerializer(
-            data=data,
-            context={'request': request}
-        )
+        serializer = CommentSerializer(data=data,context={'request': request})
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
@@ -349,20 +298,17 @@ class CommentDetailView(APIView):
         if not comment:
             return Response({
                 'status': status.HTTP_404_NOT_FOUND,
-                'message': "Komment topilmadi!"
+                'message': "Komment topilmadi"
             }, status=status.HTTP_404_NOT_FOUND)
 
-        # Faqat egasi tahrirlashi mumkin
         if comment.author != request.user:
             return Response({
                 'status': status.HTTP_403_FORBIDDEN,
-                'message': "Siz faqat o'z kommentingizni tahrirlashingiz mumkin!"
+                'message': "Siz faqat o'z kommentingizni tahrirlashingiz mumkin"
             }, status=status.HTTP_403_FORBIDDEN)
 
-        serializer = CommentSerializer(
-            comment,
-            data=request.data,
-            partial=True,  # faqat content yuborsa ham ishlaydi
+        serializer = CommentSerializer(comment, data=request.data,
+            partial=True,
             context={'request': request}
         )
         serializer.is_valid(raise_exception=True)
@@ -370,7 +316,7 @@ class CommentDetailView(APIView):
 
         return Response({
             'status': status.HTTP_200_OK,
-            'message': "Komment yangilandi!",
+            'message': "Komment yangilandi",
             'comment': serializer.data
         }, status=status.HTTP_200_OK)
 
@@ -380,20 +326,20 @@ class CommentDetailView(APIView):
         if not comment:
             return Response({
                 'status': status.HTTP_404_NOT_FOUND,
-                'message': "Komment topilmadi!"
+                'message': "Komment topilmadi"
             }, status=status.HTTP_404_NOT_FOUND)
 
         if comment.author != request.user:
             return Response({
                 'status': status.HTTP_403_FORBIDDEN,
-                'message': "Siz faqat o'z kommentingizni o'chirishingiz mumkin!"
+                'message': "siz faqat o'z kommentingizni o'chirishingiz mumkin!"
             }, status=status.HTTP_403_FORBIDDEN)
 
         comment.delete()
 
         return Response({
             'status': status.HTTP_200_OK,
-            'message': "Komment o'chirildi!"
+            'message': "Komment o'chirildi"
         }, status=status.HTTP_200_OK)
 
 

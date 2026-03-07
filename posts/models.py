@@ -10,7 +10,7 @@ class Post(models.Model):
     content = models.TextField(verbose_name="Mazmun")
     image = models.ImageField(upload_to='posts/', blank=True, null=True, verbose_name="Rasm")
     view_count = models.PositiveIntegerField(default=0, verbose_name="Ko'rishlar soni")
-    is_deleted = models.BooleanField(default=False, verbose_name="O'chirilganmi?")
+    is_deleted = models.BooleanField(default=False, verbose_name="O'chirilganmi")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -39,7 +39,6 @@ class Like(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "Like"
         verbose_name_plural = "Likelar"
         unique_together = ['user', 'post']
 
@@ -53,7 +52,6 @@ class Favorite(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "Sevimli"
         verbose_name_plural = "Sevimlilar"
         unique_together = ['user', 'post']
 
@@ -67,7 +65,6 @@ class RecentlyViewed(models.Model):
     viewed_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "Oxirgi ko'rilgan"
         verbose_name_plural = "Oxirgi ko'rilganlar"
         ordering = ['-viewed_at']
         unique_together = ['user', 'post']
@@ -86,7 +83,6 @@ class Comment(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "Komment"
         verbose_name_plural = "Kommentlar"
         ordering = ['-created_at']
 
