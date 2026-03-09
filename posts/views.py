@@ -25,10 +25,7 @@ class PostListCreateView(APIView):
         search = request.query_params.get('search')
 
         if search:
-            posts = posts.filter(
-                Q(title__icontains=search) |
-                Q(content__icontains=search)
-            )
+            posts = posts.filter(Q(title__icontains=search) | Q(content__icontains=search))
 
         author = request.query_params.get('author')
         if author:
