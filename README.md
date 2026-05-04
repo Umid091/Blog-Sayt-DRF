@@ -292,5 +292,5 @@ Server ishga tushgandan keyin interaktiv hujjatlar quyidagi manzillarda:
 
 ## Muallif
 
-**Umid** —  Django REST Framework loyihasi.
+**Umid Jo'rayev** —  Django REST Framework loyihasi.
 
