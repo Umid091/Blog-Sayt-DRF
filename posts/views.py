@@ -1,29 +1,39 @@
 from django.shortcuts import render
-
+from django.db.models import Q
 
 from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
-from rest_framework.generics import ListAPIView
-from django.db.models import Q
 
-from .models import Post, Like, Favorite, RecentlyViewed,Comment
-from .serializers import (PostSerializer,PostListSerializer,LikeSerializer,FavoriteSerializer,RecentlyViewedSerializer,CommentSerializer)
+from django.core.cache import cache
 
-
+from .models import Post, Like, Favorite, RecentlyViewed, Comment
+from .serializers import (
+    PostSerializer,
+    PostListSerializer,
+    LikeSerializer,
+    FavoriteSerializer,
+    RecentlyViewedSerializer,
+    CommentSerializer
+)
 class PostListCreateView(APIView):
 
     def get_permissions(self):
-
         if self.request.method == 'GET':
             return [AllowAny()]
         return [IsAuthenticated()]
 
     def get(self, request):
-        posts = Post.objects.filter(is_deleted=False)
-        search = request.query_params.get('search')
+        cache_key = f"posts:{request.get_full_path()}"
+        cached_data = cache.get(cache_key)
 
+        if cached_data:
+            return Response(cached_data, status=status.HTTP_200_OK)
+
+        posts = Post.objects.filter(is_deleted=False)
+
+        search = request.query_params.get('search')
         if search:
             posts = posts.filter(Q(title__icontains=search) | Q(content__icontains=search))
 
@@ -36,21 +46,30 @@ class PostListCreateView(APIView):
             posts = posts.order_by(ordering)
 
         serializer = PostListSerializer(posts, many=True)
-        return Response({
+
+        data = {
             'status': status.HTTP_200_OK,
             'count': posts.count(),
             'posts': serializer.data
-        }, status=status.HTTP_200_OK)
+        }
+
+        cache.set(cache_key, data, timeout=60)  # 1 minut cache
+
+        return Response(data, status=status.HTTP_200_OK)
 
     def post(self, request):
         serializer = PostSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         serializer.save()
+
+        cache.clear()
+
         return Response({
             'status': status.HTTP_201_CREATED,
             'message': "Post muvaffaqiyatli yaratildi!",
             'post': serializer.data
         }, status=status.HTTP_201_CREATED)
+    
 
 
 class PostDetailView(APIView):
@@ -61,13 +80,18 @@ class PostDetailView(APIView):
         return [IsAuthenticated()]
 
     def get_object(self, pk):
-
         try:
             return Post.objects.get(pk=pk, is_deleted=False)
         except Post.DoesNotExist:
             return None
 
     def get(self, request, pk):
+        cache_key = f"post:{pk}"
+        cached_post = cache.get(cache_key)
+
+        if cached_post:
+            return Response(cached_post, status=status.HTTP_200_OK)
+
         post = self.get_object(pk)
 
         if not post:
@@ -80,70 +104,57 @@ class PostDetailView(APIView):
         post.save()
 
         if request.user.is_authenticated:
-            viewed, created = RecentlyViewed.objects.get_or_create(user=request.user,post=post)
-            if not created:
-                viewed.save()
-
-            recently_viewed = RecentlyViewed.objects.filter(
-                user=request.user
-            )
-            if recently_viewed.count() > 10:
-                recently_viewed.order_by('viewed_at').first().delete()
+            RecentlyViewed.objects.get_or_create(user=request.user, post=post)
 
         serializer = PostSerializer(post, context={'request': request})
 
-        return Response({
+        data = {
             'status': status.HTTP_200_OK,
             'post': serializer.data
-        }, status=status.HTTP_200_OK)
+        }
+
+        cache.set(cache_key, data, timeout=120)
+
+        return Response(data, status=status.HTTP_200_OK)
 
     def put(self, request, pk):
         post = self.get_object(pk)
 
         if not post:
-            return Response({
-                'status': status.HTTP_404_NOT_FOUND,
-                'message': "Post topilmadi!"
-            }, status=status.HTTP_404_NOT_FOUND)
+            return Response({'message': "Post topilmadi!"}, status=404)
 
         if post.author != request.user:
-            return Response({
-                'status': status.HTTP_403_FORBIDDEN,
-                'message': "Siz faqat o'z postingizni tahrirlashingiz mumkin!"
-            }, status=status.HTTP_403_FORBIDDEN)
+            return Response({'message': "Ruxsat yo'q!"}, status=403)
 
-        serializer = PostSerializer( post, data=request.data, partial=True, context={'request': request})
+        serializer = PostSerializer(post, data=request.data, partial=True, context={'request': request})
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
+        # 🔥 cache invalidate
+        cache.delete(f"post:{pk}")
+        cache.clear()
+
         return Response({
-            'status': status.HTTP_200_OK,
-            'message': "Post muvaffaqiyatli yangilandi!",
+            'message': "Post yangilandi!",
             'post': serializer.data
-        }, status=status.HTTP_200_OK)
+        })
 
     def delete(self, request, pk):
         post = self.get_object(pk)
 
         if not post:
-            return Response({
-                'status': status.HTTP_404_NOT_FOUND,
-                'message': "Post topilmadi!"
-            }, status=status.HTTP_404_NOT_FOUND)
+            return Response({'message': "Post topilmadi!"}, status=404)
 
         if post.author != request.user:
-            return Response({
-                'status': status.HTTP_403_FORBIDDEN,
-                'message': "Siz faqat o'z postingizni o'chirishingiz mumkin!"
-            }, status=status.HTTP_403_FORBIDDEN)
+            return Response({'message': "Ruxsat yo'q!"}, status=403)
 
         post.is_deleted = True
         post.save()
 
-        return Response({
-            'status': status.HTTP_200_OK,
-            'message': "Post o'chirildi!"
-        }, status=status.HTTP_200_OK)
+        cache.delete(f"post:{pk}")
+        cache.clear()
+
+        return Response({'message': "Post o'chirildi!"})
 
 
 

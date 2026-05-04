@@ -34,6 +34,15 @@ INSTALLED_APPS = [
 ]
 
 
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": "redis://redis:6379/0",
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+        }
+    }
+}
 
 
 MIDDLEWARE = [
@@ -82,7 +91,7 @@ DATABASES = {
         'NAME': os.getenv('DB_NAME', 'blog_db'),      # Baza nomi
         'USER': os.getenv('DB_USER', 'blog_user'),    # Foydalanuvchi nomi
         'PASSWORD': os.getenv('DB_PASSWORD'),         # Parol
-        'HOST': os.getenv('DB_HOST', 'localhost'),    # Server manzili (odatda localhost)
+        'HOST': os.getenv('DB_HOST', 'db'),    # Server manzili (odatda localhost)
         'PORT': os.getenv('DB_PORT', '5432'),         # Standart port 5432
     }
 }
